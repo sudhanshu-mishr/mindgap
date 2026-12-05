@@ -183,7 +183,37 @@ button.selected{background:#7296a440;border-color:#c7e0e6}
 footer{border-color:#b9d0d52b}
 @media(max-width:650px){.film-nav-controls button{width:38px;height:38px}.mg-nav .nav-cta{display:none}}
 @media(prefers-reduced-motion:reduce){.film-nav-controls button,.mg-cta{transition:none!important}}
-</style></head><body><main><header><strong>MINDGAP<span style="color:var(--accent)">.</span></strong><small>QUICK LAB / V0.17</small></header><div id="app" aria-live="polite"></div><footer>Private pilot assessment. Not an IQ test, moral character assessment, diagnosis, or validated research instrument. Nothing is uploaded unless you explicitly choose private pilot sharing.</footer></main><script>
+
+/* V0.18 — reference-matched midnight violet and cobalt ambient glass. */
+:root{--bg:#151321;--panel:#1c1b30;--muted:#b8b8d0;--accent:#d9d9ff;--border:#c8c6ef29;--ink:#f5f4fb}
+html{background:#151321}
+body{background:radial-gradient(ellipse 67% 85% at 18% 14%,#30265a 0%,#211b39 34%,transparent 72%),radial-gradient(ellipse 61% 87% at 83% 78%,#20365f 0%,#1b2646 32%,transparent 74%),#151321;background-attachment:fixed;color:var(--ink)}
+main.mg-home{background:transparent;isolation:isolate}
+main.mg-home::before{display:none}
+.scene-vignette{background:linear-gradient(180deg,#07131a38 0%,transparent 28%,transparent 55%,#15132120 68%,#151321 100%),radial-gradient(ellipse at center,transparent 50%,#09161f38 100%)}
+.mg-interlude,.mg-wave-stage,main.mg-home #app>.film-library,main.mg-home #app>.mg-motion-gallery,main.mg-home #assessment,main.mg-home #methodology,main.mg-home #manage-saved{background:transparent;box-shadow:none}
+main.mg-home .mg-home-intro>p,.film-library .film-intro,.film-library .film-note,.film-card>p:not(.film-theme),.film-close p,.mg-video-heading>p:last-child,.mg-video-end,.mg-intention-links a{color:#cdccdf}
+.mg-intention-links,.mg-intention-links a,.mg-home-intro,.mg-feature-grid,.mg-feature-grid article,.film-reflection,.film-close,footer{border-color:#d8d7ff23}
+.mg-nav .nav-cta,.mg-cta,.mg-video-tools button,.mg-video-close,.film-nav-controls button,.wave-toggle{background:linear-gradient(145deg,#f1edff24,#c9ccff08);border:1px solid #e5e0ff36;color:#f8f7ff;box-shadow:inset 0 1px 0 #ffffff17;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.mg-cta span{background:#e7e7ff;color:#211c38}
+.mg-cta:hover,.mg-nav .nav-cta:hover,.mg-video-tools button:hover:not(:disabled),.film-nav-controls button:hover:not(:disabled){background:#c7c1ff35}
+section:not(.mg-hero),.card{background:linear-gradient(135deg,#d9d4ff12,#a5b4fa08);border-color:#d3cfff28}
+input[type=text],input[type=number],input[type=password],textarea,select{background:#c6c3ff0d;border-color:#d1cfff32;color:#f5f4fb}
+input::placeholder,textarea::placeholder{color:#b1afc8}select option{background:#25233b;color:#f5f4fb}
+button{background:#c8c4f915;border-color:#d3cfff2c}
+button:hover:not(:disabled){background:#c8c4f92b;border-color:#e6e0ff70}
+button.primary{background:#e3e0f7;color:#201b36;border-color:#e3e0f7}
+button.primary:hover:not(:disabled){background:#f5f2ff;color:#201b36}
+button.selected{background:#9382dc35;border-color:#cfbfff}
+.film-library .film-shelf-scroll{background:none;scrollbar-color:#b3a8de8a #d5d1f40c}
+.film-library .film-shelf-row{border-bottom:2px solid #c7c4e653}
+.film-library .film-grid.shelf-enhanced .film-card:not([hidden]){background:transparent;border:0}
+.film-nav-count{color:#d7d2ef}
+.mg-video-tile{outline:1px solid #e0ddf52e;box-shadow:0 7px 25px #07051430}
+.mg-video-dialog{background:#1e2039;border-color:#c6c3ef4d}
+.mg-video-heading h2 em{color:#d1cdf1}
+@media(max-width:650px){body{background-attachment:scroll;background-size:100% 100svh;background-repeat:repeat-y}main.mg-home{background:linear-gradient(180deg,transparent,#15132122)}}
+</style></head><body><main><header><strong>MINDGAP<span style="color:var(--accent)">.</span></strong><small>QUICK LAB / V0.18</small></header><div id="app" aria-live="polite"></div><footer>Private pilot assessment. Not an IQ test, moral character assessment, diagnosis, or validated research instrument. Nothing is uploaded unless you explicitly choose private pilot sharing.</footer></main><script>
 'use strict';
 const app=document.getElementById('app');
 const mean=x=>x.length?x.reduce((a,b)=>a+b,0)/x.length:null;
