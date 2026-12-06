@@ -1,4 +1,4 @@
-// MINDGAP private technical pilot. Public collection is deliberately disabled.
+// MINDGAP consent-based technical pilot. No public research enrollment.
 const ORIGIN="https://mindgap-eight.vercel.app";
 const headers={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"content-type","Vary":"Origin","Cache-Control":"no-store","Content-Type":"application/json"};
 const response=(status,body)=>new Response(JSON.stringify(body),{status,headers});
@@ -77,13 +77,13 @@ Deno.serve(async req=>{
    const del=await fetch(rest+"mindgap_sessions?id=eq."+b.id,{method:"DELETE",headers:{...auth,Prefer:"return=minimal"}});
    return del.ok?response(200,{ok:true}):response(503,{error:"Deletion unavailable"});
   }
-  if(b.action!=="save"||!uuid(b.access_code))return response(403,{error:"A private pilot access code is required"});
-  const settings=await fetch(rest+"mindgap_pilot_settings?singleton=eq.true&select=access_code",{headers:auth});
-  if(!settings.ok)return response(503,{error:"Storage unavailable"});
-  const config=await settings.json();
-  if(!config[0]||config[0].access_code!==b.access_code.toLowerCase())return response(403,{error:"Invalid pilot access code"});
+  if(b.action!=="save")return response(400,{error:"Invalid action"});
+  if(b.consent_version!=="pilot-share-2")return response(400,{error:"Please reload and review the current consent notice"});
   let rows;try{rows=validate(b)}catch{return response(400,{error:"Assessment validation failed"})}
-  const record={id:b.id,instrument_version:"pilot-0.5",consent_version:"pilot-share-1",age_band:b.age_band,responses:rows,summary:summarize(rows,b.focus_loss),focus_loss:b.focus_loss,submission_mode:"technical-pilot"};
+  const limit=await fetch(rest+"rpc/mindgap_reserve_save",{method:"POST",headers:auth,body:"{}"});
+  if(!limit.ok)return response(503,{error:"Storage unavailable"});
+  if(await limit.json()!==true)return response(429,{error:"Saving is temporarily unavailable. Try again in a minute."});
+  const record={id:b.id,instrument_version:"pilot-0.5",consent_version:"pilot-share-2",age_band:b.age_band,responses:rows,summary:summarize(rows,b.focus_loss),focus_loss:b.focus_loss,submission_mode:"open-technical-pilot"};
   const result=await fetch(rest+"mindgap_sessions?on_conflict=id",{method:"POST",headers:{...auth,Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(record)});
   return result.ok?response(200,{ok:true,id:b.id}):response(503,{error:"Save failed; retry with the same receipt"});
  }catch{return response(503,{error:"Storage unavailable"})}
