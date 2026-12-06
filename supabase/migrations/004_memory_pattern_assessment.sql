@@ -1,0 +1,2 @@
+alter table public.mindgap_sessions drop constraint mindgap_sessions_instrument_version_check, add constraint mindgap_sessions_instrument_version_check check(instrument_version in ('pilot-0.5','pilot-0.6'));
+alter table public.mindgap_sessions drop constraint mindgap_sessions_responses_check, add constraint mindgap_sessions_responses_check check(jsonb_typeof(responses)='array' and ((instrument_version='pilot-0.5' and jsonb_array_length(responses)=12) or (instrument_version='pilot-0.6' and jsonb_array_length(responses)=16)));
