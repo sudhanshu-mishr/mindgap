@@ -57,6 +57,22 @@ function validate(b){
   return {...base,kind:"habit",days:r.days,good:r.good,minutes,destination};
  });
 }
+const memoryForms=[{number:"5837",symbol:"Circle",color:"Blue"},{number:"7294",symbol:"Triangle",color:"Amber"},{number:"4168",symbol:"Square",color:"Purple"}];
+const patternForms=[{q:"2, 4, 8, 16, ?",correct:"32",o:["24","32","30","20"]},{q:"3, 6, 9, 12, ?",correct:"15",o:["14","18","15","16"]},{q:"1, 4, 9, 16, ?",correct:"25",o:["20","24","25","32"]}];
+const emotionalChoices=["Try to understand what happened and talk calmly.","Take a break before deciding how to respond.","Seek advice from someone I trust.","Avoid the situation for now."];
+function validateExtended(b){
+ if(b.instrument_version==="pilot-0.5")return validate(b);
+ if(b.instrument_version!=="pilot-0.6"||!Array.isArray(b.responses)||b.responses.length!==16)throw Error("Invalid version");
+ const all=b.responses,core=validate({...b,instrument_version:"pilot-0.5",responses:all.filter(r=>!["memory_view","pattern","memory_recall","emotion"].includes(r.id))});
+ const view=all[0],pattern=all[4],recall=all[7],emotion=all[15];
+ if(view?.id!=="memory_view"||pattern?.id!=="pattern"||recall?.id!=="memory_recall"||emotion?.id!=="emotion"||!integer(view.form,0,2)||!integer(pattern.form,0,2)||recall.form!==view.form)throw Error("Invalid extra tasks");
+ for(const r of [view,pattern,recall,emotion])if(!Number.isFinite(r.seconds)||r.seconds<0||r.seconds>86400)throw Error("Invalid time");
+ const m=memoryForms[view.form],p=patternForms[pattern.form];
+ if(!p.o.includes(pattern.answer)||!conf(pattern.confidence)||!memoryForms.some(x=>x.number===recall.number)||!memoryForms.some(x=>x.symbol===recall.symbol)||!conf(recall.confidence)||!(emotion.answer===null||emotionalChoices.includes(emotion.answer)))throw Error("Invalid supplemental answer");
+ let j=0;return all.map(r=>r.id==="memory_view"?{id:r.id,kind:"memory_view",form:view.form,seconds:r.seconds}:r.id==="pattern"?{id:r.id,kind:"pattern",form:pattern.form,answer:r.answer,correct:r.answer===p.correct,confidence:r.confidence,seconds:r.seconds}:r.id==="memory_recall"?{id:r.id,kind:"memory_recall",form:view.form,number:r.number,symbol:r.symbol,numberCorrect:r.number===m.number,symbolCorrect:r.symbol===m.symbol,confidence:r.confidence,seconds:r.seconds}:r.id==="emotion"?{id:r.id,kind:"emotion",answer:r.answer,seconds:r.seconds}:core[j++]);
+}
+function summarizeExtended(rows,focusLoss){const s=summarize(rows,focusLoss),p=rows.find(r=>r.id==="pattern"),m=rows.find(r=>r.id==="memory_recall");return p&&m?{...s,pattern:p.correct?100:0,delayedRecall:50*(+m.numberCorrect+ +m.symbolCorrect)}:s;}
+
 Deno.serve(async req=>{
  if(req.headers.get("origin")!==ORIGIN)return response(403,{error:"Origin not permitted"});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
@@ -79,11 +95,11 @@ Deno.serve(async req=>{
   }
   if(b.action!=="save")return response(400,{error:"Invalid action"});
   if(b.consent_version!=="pilot-share-2")return response(400,{error:"Please reload and review the current consent notice"});
-  let rows;try{rows=validate(b)}catch{return response(400,{error:"Assessment validation failed"})}
+  let rows;try{rows=validateExtended(b)}catch{return response(400,{error:"Assessment validation failed"})}
   const limit=await fetch(rest+"rpc/mindgap_reserve_save",{method:"POST",headers:auth,body:"{}"});
   if(!limit.ok)return response(503,{error:"Storage unavailable"});
   if(await limit.json()!==true)return response(429,{error:"Saving is temporarily unavailable. Try again in a minute."});
-  const record={id:b.id,instrument_version:"pilot-0.5",consent_version:"pilot-share-2",age_band:b.age_band,responses:rows,summary:summarize(rows,b.focus_loss),focus_loss:b.focus_loss,submission_mode:"open-technical-pilot"};
+  const record={id:b.id,instrument_version:b.instrument_version,consent_version:"pilot-share-2",age_band:b.age_band,responses:rows,summary:summarizeExtended(rows,b.focus_loss),focus_loss:b.focus_loss,submission_mode:"open-technical-pilot"};
   const result=await fetch(rest+"mindgap_sessions?on_conflict=id",{method:"POST",headers:{...auth,Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(record)});
   return result.ok?response(200,{ok:true,id:b.id}):response(503,{error:"Save failed; retry with the same receipt"});
  }catch{return response(503,{error:"Storage unavailable"})}
