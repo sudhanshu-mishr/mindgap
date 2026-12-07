@@ -1,34 +1,67 @@
-/* MINDGAP Companion: opt-in, in-browser open-weight chat via WebLLM.
-   Chat history is memory-only and never sent to the MINDGAP API.
-   Browser SpeechRecognition may use the browser provider's speech servers. */
+/* MINDGAP Companion: lightweight, browser-local open-weight text chat.
+   Model initializes automatically near the chat. No API keys or server-side chat storage. */
 (function(){
 "use strict";
-const SYSTEM="You are MINDGAP Companion, a warm, emotionally aware but honest conversational AI. You listen carefully, respond empathetically, ask one thoughtful question when useful, and help users reflect, organize thoughts, or think independently. Speak naturally, with gentle concise replies (usually 2-4 sentences), in the user's language, including Hinglish when spoken to in Hinglish. Do not claim to have feelings or consciousness. Do not claim to diagnose, treat, or replace human relationships, therapy, or medical advice. If the user seems in immediate danger or mentions suicide or self harm, strongly encourage immediate local emergency assistance and reaching out to trusted humans; do not provide harmful instructions. Avoid making users dependent on you. You are separate from the MINDGAP research assessment and cannot see or analyze their assessment answers.";
-const MODELS={compact:"SmolLM2-360M-Instruct-q4f32_1-MLC",multilingual:"Qwen2.5-0.5B-Instruct-q4f16_1-MLC"};
-let engine=null,history=[],busy=false,loading=false,active=false,recognition=null,speaking=false,run=0,voiceEnabled=false,root=null;
+const SYSTEM="You are MINDGAP Companion, a warm, careful, conversational AI for friendly reflection. Listen, acknowledge feelings without exaggerating, offer practical low-pressure suggestions when invited, and respond naturally in 2-4 short sentences. Ask at most one relevant follow-up question. Converse in the user's language when possible. Do not pretend to have feelings or to be human. Do not make clinical diagnoses, give treatment instructions, or claim to be a therapist. Do not encourage reliance on AI over human connections. If someone describes imminent danger or self harm, encourage getting immediate local emergency help and contacting a real trusted person. You cannot access or interpret MINDGAP assessment data.";
+const MODEL_F16="SmolLM2-360M-Instruct-q4f16_1-MLC";
+const MODEL_F32="SmolLM2-360M-Instruct-q4f32_1-MLC";
+let engine=null,loadPromise=null,history=[],busy=false,active=false,run=0,observer=null;
 const $=id=>document.getElementById(id);
-function status(message){const el=$("mg-voice-status");if(el)el.textContent=message}
-function stopSpeech(){try{speechSynthesis.cancel()}catch{} speaking=false;const b=$("mg-voice-stop");if(b)b.disabled=true}
-function stopListening(){if(recognition){const r=recognition;recognition=null;try{r.abort()}catch{}}}
-function cleanup(){active=false;run++;stopListening();stopSpeech();root=null}
-function append(role,message){const out=$("mg-voice-log");if(!out)return;const p=document.createElement("p");p.className="mg-voice-bubble "+(role==="user"?"visitor":"assistant");p.textContent=message;out.append(p);out.scrollTop=out.scrollHeight;return p}
-function say(text){if(!voiceEnabled||!text||!("speechSynthesis" in window))return;stopSpeech();const u=new SpeechSynthesisUtterance(text.slice(0,1500));u.rate=.96;u.pitch=1;u.lang=/[\u0900-\u097F]/.test(text)?"hi-IN":"en-IN";u.onend=u.onerror=()=>{speaking=false;const b=$("mg-voice-stop");if(b)b.disabled=true};speaking=true;const b=$("mg-voice-stop");if(b)b.disabled=false;try{speechSynthesis.speak(u)}catch{}}
-function setBusy(state){busy=state;const send=$("mg-voice-send"),field=$("mg-voice-input"),mic=$("mg-voice-mic");if(send)send.disabled=state||!engine;if(field)field.disabled=state||!engine;if(mic)mic.disabled=state||!engine}
-async function load(){if(engine||loading)return;if(!navigator.gpu){status("This device/browser lacks WebGPU. Try recent Chrome or Edge on a computer with GPU support. No model data was loaded.");return}
-const button=$("mg-voice-load"),selector=$("mg-voice-model"),generation=run;loading=true;button.disabled=true;selector.disabled=true;status("Preparing open-source model...");
-try{const webllm=await import("https://esm.run/@mlc-ai/web-llm@0.2.89");if(!active||generation!==run)return;
-engine=await webllm.CreateMLCEngine(MODELS[selector.value]||MODELS.compact,{initProgressCallback:progress=>{if(active&&generation===run)status("Loading locally: "+String(progress.text||Math.round((progress.progress||0)*100)+"%").slice(0,150))}});
-if(!active||generation!==run){engine=null;return}button.hidden=true;selector.disabled=true;status("Model ready. Your chat runs on this device; start typing or use the microphone.");setBusy(false);
-}catch(err){console.error("MINDGAP companion initialization failed",err);engine=null;status("The local model could not load. Check GPU memory, connectivity and browser support, then retry. No paid API was called.");button.disabled=false;selector.disabled=false;}finally{loading=false}}
-async function send(){const field=$("mg-voice-input");if(busy||!engine||!field)return;const text=field.value.trim().slice(0,600);if(!text)return;field.value="";stopSpeech();append("user",text);const emergency=/\b(suicid(?:e|al)|kill myself|end my life|self.harm)\b/i.test(text);if(emergency){const reply="I'm sorry you're facing this. Please reach out to someone you trust and contact local emergency services if you may be in danger. You deserve support from a real person right now.";append("assistant",reply);say(reply);return}
-const generation=run;setBusy(true);status("Thinking on your device…");const next=[...history,{role:"user",content:text}];const messages=[{role:"system",content:SYSTEM},...next.slice(-10)];try{const reply=await engine.chat.completions.create({messages,temperature:.72,max_tokens:180});if(generation!==run||!active)return;const answer=String(reply.choices?.[0]?.message?.content||"").trim()||"I'm here. Could you tell me a little more?";history=[...next,{role:"assistant",content:answer}].slice(-12);append("assistant",answer);say(answer);status("Ready for your next message.");
-}catch(err){if(generation===run&&active){status("The model could not answer. Try again or restart it.");console.error(err)}}finally{if(generation===run&&active)setBusy(false)}}
-function listen(){if(!engine||busy)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){status("Speech recognition isn't supported in this browser. You can still type and hear replies.");return}stopListening();const r=new SR();recognition=r;r.lang=$("mg-voice-language").value;r.interimResults=false;r.continuous=false;r.onresult=e=>{const t=Array.from(e.results).map(x=>x[0]?.transcript||"").join(" ").trim();if(t){$("mg-voice-input").value=t;send()}};r.onerror=e=>{status("Microphone recognition: "+String(e.error||"unavailable")+". You can type instead.")};r.onend=()=>{if(recognition===r)recognition=null};try{r.start();status("Listening… Speak naturally.");}catch{status("Microphone unavailable. Check permissions.")}}
-function setup(){root=$("mg-voice-companion");if(!root)return;cleanup();active=true;run++;engine=null;history=[];busy=false;loading=false;voiceEnabled=false;
-const selector=$("mg-voice-model");$("mg-voice-load").onclick=load;$("mg-voice-send").onclick=send;$("mg-voice-form").onsubmit=e=>{e.preventDefault();send()};
-$("mg-voice-mic").onclick=listen;$("mg-voice-stop").onclick=stopSpeech;$("mg-voice-clear").onclick=()=>{history=[];stopSpeech();const out=$("mg-voice-log");if(out)out.replaceChildren();append("assistant","Fresh start. What's on your mind?");status("Conversation cleared from this page's memory.")};
-$("mg-voice-speak").onchange=e=>{voiceEnabled=e.target.checked;if(!voiceEnabled)stopSpeech()};
-$("mg-voice-reset").onclick=()=>{stopSpeech();stopListening();history=[];engine=null;$("mg-voice-load").hidden=false;$("mg-voice-load").disabled=false;selector.disabled=false;setBusy(true);status("Model unloaded from this chat. It may remain cached by your browser until cleared.")};
-setBusy(true);append("assistant","Hey, I'm MINDGAP Companion. You can talk about your day, reflect on something that's weighing on you, or explore a thought. Load the model to begin.");}
-window.mindgapCompanion={mount:setup,unmount:cleanup};
+function status(message){const el=$("mg-voice-status");if(el&&active)el.textContent=message}
+function add(role,message){const log=$("mg-voice-log");if(!log)return null;const el=document.createElement("p");el.className="mg-voice-bubble "+(role==="user"?"visitor":"assistant");el.textContent=message;log.append(el);log.scrollTop=log.scrollHeight;return el}
+function controls(){const input=$("mg-voice-input"),send=$("mg-voice-send"),clear=$("mg-voice-clear");if(input)input.disabled=busy;if(send)send.disabled=busy;if(clear)clear.disabled=busy}
+async function getModel(){
+ if(engine)return engine;
+ if(loadPromise)return loadPromise;
+ loadPromise=(async()=>{
+  if(!navigator.gpu)throw Error("This browser does not support WebGPU. Use an updated Chrome or Edge browser on a device with graphics support.");
+  status("Preparing chat on your device. First visit may require a model download…");
+  const adapter=await navigator.gpu.requestAdapter();
+  if(!adapter)throw Error("No WebGPU adapter was found. Try a supported browser or enable hardware acceleration.");
+  const model=adapter.features.has("shader-f16")?MODEL_F16:MODEL_F32;
+  const webllm=await import("https://esm.run/@mlc-ai/web-llm@0.2.89");
+  const result=await webllm.CreateMLCEngine(model,{initProgressCallback:p=>{
+    const progress=Number(p.progress);
+    if(Number.isFinite(progress)&&progress>0)status("Preparing chat · "+Math.min(100,Math.round(progress*100))+"%");
+    else status("Preparing chat on your device…");
+  }});
+  engine=result;status("Ready to chat.");return result;
+ })();
+ try{return await loadPromise}catch(e){loadPromise=null;throw e}
+}
+async function send(){
+ const input=$("mg-voice-input");if(!active||busy||!input)return;
+ const message=input.value.trim().slice(0,600);if(!message)return;
+ input.value="";add("user",message);const response=add("assistant","Thinking…");
+ const token=run;busy=true;controls();
+ try{
+  const local=await getModel();
+  if(!active||run!==token)return;
+  status("Thinking…");
+  const emergency=/\b(suicid(?:e|al)|kill myself|end my life|self.harm|hurt myself)\b/i.test(message);
+  if(emergency){const reply="I'm sorry you're dealing with this. If you might be in danger, please contact local emergency services or a crisis line now, and reach out to someone you trust who can stay with you.";if(response)response.textContent=reply;status("Here to listen.");return}
+  const next=[...history,{role:"user",content:message}];
+  const completion=await local.chat.completions.create({messages:[{role:"system",content:SYSTEM},...next.slice(-10)],temperature:.65,max_tokens:180});
+  if(!active||run!==token)return;
+  const reply=String(completion.choices?.[0]?.message?.content||"").trim()||"I'm listening. Would you like to tell me a bit more?";
+  history=[...next,{role:"assistant",content:reply}].slice(-12);
+  if(response)response.textContent=reply;
+  status("Ready to chat.");
+ }catch(e){
+  if(active&&run===token){if(response)response.textContent="I couldn't respond just now. Please try sending your message again.";status(e instanceof Error?e.message:"Chat is temporarily unavailable.");console.error("MINDGAP companion:",e)}
+ }finally{if(active&&run===token){busy=false;controls();input.focus()}}
+}
+function unmount(){active=false;run++;if(observer){observer.disconnect();observer=null}history=[];busy=false}
+function mount(){
+ unmount();const section=$("mg-voice-companion");if(!section)return;
+ active=true;run++;controls();
+ $("mg-voice-form").onsubmit=e=>{e.preventDefault();send()};
+ $("mg-voice-clear").onclick=()=>{if(busy)return;history=[];const log=$("mg-voice-log");if(log)log.replaceChildren();add("assistant","New conversation. What's on your mind?");status(engine?"Ready to chat.":"Chat will be ready shortly.")};
+ add("assistant","Hey. I'm here to listen. How has your day been?");
+ if(engine){status("Ready to chat.");return}
+ if(!("IntersectionObserver" in window)){getModel().catch(e=>status(e.message));return}
+ observer=new IntersectionObserver(entries=>{if(!active||!entries.some(entry=>entry.isIntersecting))return;observer.disconnect();observer=null;getModel().catch(e=>status(e.message))},{rootMargin:"220px 0px",threshold:0});
+ observer.observe(section);
+}
+window.mindgapCompanion={mount,unmount};
 })();
